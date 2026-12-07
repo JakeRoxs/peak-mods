@@ -1,0 +1,9 @@
+{
+  "name": "Catch_Players_Updated",
+  "version_number": "1.1.4",
+  "website_url": "",
+  "description": "Reach out to catch a falling teammate. An unofficial update of Catch Players for PEAK 3.1.0.",
+  "dependencies": [
+    "BepInEx-BepInExPack_PEAK-5.4.75301"
+  ]
+}
