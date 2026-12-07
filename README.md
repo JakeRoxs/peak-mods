@@ -33,31 +33,22 @@ This checks the installed Steam build, compiles the mod once, and writes both pa
 
 For a custom Steam library, pass `--peak-dir` or set `PEAK_DIR`. For a custom loader path, pass `--bepinex-core-dir` or set `BEPINEX_CORE_DIR`. If you keep multiple PEAK versions, `PEAK_INSTALLS_DIR` lets the script select `<steam_build>/steamapps/common/PEAK` under that directory.
 
-Packaging doesn't publish anything. GitHub Actions only runs validation; no self-hosted runner is needed.
+Local packaging doesn't publish anything. GitHub Actions can validate the repo and prepare a release tag, but it doesn't build packages. No self-hosted runner is needed.
 
 ## Prepare a GitHub Release
 
 Each mod uses a tag of the form `<mod-slug>-vX.Y.Z`. Check the mod's redistribution rights before publishing its source or binaries. Catch Players credits the original author, but no upstream redistribution permission is recorded here.
 
-Once the GitHub remote is configured, build from the clean commit you intend to tag. For Catch Players 1.1.4, run from the repository root:
+1. Push or merge the release commit to `main`, then open **Actions → Prepare release → Run workflow** and enter the mod folder, e.g. `catch-players`. The workflow validates the mod and tags the exact commit selected by the run. It reuses a matching tag and refuses to move a tag that already points elsewhere.
+2. On the machine with PEAK installed, sign in to the [GitHub CLI](https://cli.github.com/) and copy the commands from the workflow summary. For example, for version `1.1.5`:
 
 ```sh
-python3 scripts/mods.py check
-python3 scripts/mods.py package catch-players
+git fetch origin tag catch-players-v1.1.5
+git switch --detach refs/tags/catch-players-v1.1.5
+python3 scripts/mods.py release catch-players
 ```
 
-The `-manual.zip` contains only the mod DLL under `BepInEx/plugins/` and the mod README. Smoke-test the packaged DLL in the target game before publishing.
-
-To prepare a draft after testing, push the version tag and attach the ZIP with the [GitHub CLI](https://cli.github.com/manual/gh_release_create):
-
-```sh
-git tag -a catch-players-v1.1.4 -m "Catch Players 1.1.4"
-git push origin refs/tags/catch-players-v1.1.4
-gh release create catch-players-v1.1.4 artifacts/catch-players-v1.1.4-peak-3.1.0-steam-26542162-manual.zip \
-  --verify-tag --draft --title "Catch Players v1.1.4" --notes-from-tag
-```
-
-Review compatibility and upgrade notes in the draft before publishing. Neither CI nor the packaging script publishes anything.
+The local command requires a clean checkout matching the pushed tag. It builds both ZIPs and attaches them to a **new draft**, using the tag message as the initial release notes. It won't change an existing release. Smoke-test the packaged DLL and review the compatibility and upgrade notes before publishing. Neither the workflow nor the script publishes the draft or uploads to Thunderstore.
 
 ## Prepare a Thunderstore upload
 

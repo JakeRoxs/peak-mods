@@ -1,0 +1,73 @@
+name: Prepare release
+
+on:
+  workflow_dispatch:
+    inputs:
+      mod:
+        description: Mod folder to tag
+        required: true
+        default: catch-players
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Validate mod and determine release tag
+        id: metadata
+        shell: bash
+        env:
+          MOD: ${{ inputs.mod }}
+        run: |
+          tag="$(python3 scripts/mods.py release-tag -- "$MOD")"
+          printf 'tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
+      - name: Push the release tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MOD: ${{ inputs.mod }}
+          TAG: ${{ steps.metadata.outputs.tag }}
+        run: |
+          git_with_auth() {
+            git -c credential.helper= -c 'credential.helper=!gh auth git-credential' "$@"
+          }
+
+          ref="refs/tags/$TAG"
+          refs="$(git_with_auth ls-remote origin "$ref" "${ref}^{}")"
+          if [[ -z "$refs" ]]; then
+            git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              tag -a "$TAG" "$GITHUB_SHA" -m "Release $TAG"
+            git_with_auth push origin "$ref"
+          else
+            existing="$(awk -v ref="$ref" '
+              $2 == ref { object = $1 }
+              $2 == ref "^{}" { commit = $1 }
+              END { print (commit ? commit : object) }
+            ' <<< "$refs")"
+            if [[ "$existing" != "$GITHUB_SHA" ]]; then
+              printf 'Tag %s already points to %s, not %s. Bump the mod version before retrying.\n' \
+                "$TAG" "$existing" "$GITHUB_SHA" >&2
+              exit 1
+            fi
+          fi
+
+          {
+            printf 'Prepared `%s` at `%s`. From a clean local checkout:\n\n' "$TAG" "$GITHUB_SHA"
+            printf '```sh\n'
+            printf 'git fetch origin tag %s\n' "$TAG"
+            printf 'git switch --detach refs/tags/%s\n' "$TAG"
+            printf 'python3 scripts/mods.py release %s\n' "$MOD"
+            printf '```\n'
+          } >> "$GITHUB_STEP_SUMMARY"

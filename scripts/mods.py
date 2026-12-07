@@ -1,4 +1,4 @@
-"""Validate PEAK mods and build manual-install or Thunderstore ZIPs."""
+"""Validate PEAK mods, build packages, and prepare GitHub release drafts."""
 
 import argparse
 from dataclasses import dataclass
@@ -45,6 +45,7 @@ class ParsedArgs(argparse.Namespace):
     peak_dir: Path | None = None
     bepinex_core_dir: Path | None = None
     output_dir: Path = ROOT / "artifacts"
+    title: str | None = None
 
 
 def find_mods() -> dict[str, Path]:
@@ -155,7 +156,7 @@ def thunderstore_files(package_dir: Path, version: str) -> list[Path]:
     return files
 
 
-def package(slug: str, project: Path, version: str, args: PackageArgs) -> None:
+def package(slug: str, project: Path, version: str, args: PackageArgs) -> list[Path]:
     mod_dir = ROOT / slug
     peak_version, steam_build = peak_target(mod_dir)
     peak_dir = (args.peak_dir or default_peak_install(steam_build)).expanduser().resolve()
@@ -168,6 +169,7 @@ def package(slug: str, project: Path, version: str, args: PackageArgs) -> None:
 
     artifacts = args.output_dir.expanduser().resolve()
     prefix = f"{slug}-v{version}-peak-{peak_version}-steam-{steam_build}"
+    archives: list[Path] = []
     with tempfile.TemporaryDirectory(prefix="peak-mods-") as work:
         output = Path(work) / "build"
         properties = [f"-p:PeakDir={peak_dir}", f"-p:GameManagedDir={managed}"]
@@ -192,58 +194,133 @@ def package(slug: str, project: Path, version: str, args: PackageArgs) -> None:
                         release.write(file, file.name)
             for staged in sorted(Path(staging).iterdir()):
                 archive = staged.replace(artifacts / staged.name)
+                archives.append(archive)
                 print(f"Built {archive}")
+    return archives
 
 
-def main() -> None:
+def prepare_release(tag: str) -> None:
+    def read(*command: str) -> str:
+        return subprocess.check_output(command, cwd=ROOT, text=True).strip()
+
+    if read("git", "status", "--porcelain", "--untracked-files=all"):
+        raise ValueError("Commit or move uncommitted files before building a release")
+    commit = read("git", "rev-parse", "HEAD")
+    try:
+        remote_commit = read("gh", "api", f"repos/{{owner}}/{{repo}}/commits/refs%2Ftags%2F{tag}", "--jq", ".sha")
+    except subprocess.CalledProcessError as error:
+        raise ValueError(f"Could not resolve {tag} on GitHub; push the tag and check gh authentication") from error
+    if remote_commit != commit:
+        raise ValueError(f"GitHub tag {tag} points to {remote_commit}, not the checked-out commit {commit}")
+
+    existing = subprocess.run(
+        ["gh", "release", "view", tag, "--json", "url", "--jq", ".url"],
+        cwd=ROOT,
+        text=True,
+        capture_output=True,
+    )
+    if existing.returncode == 0:
+        raise ValueError(f"Release already exists and was not changed: {existing.stdout.strip()}")
+    if (existing.returncode, existing.stderr.strip()) != (1, "release not found"):
+        raise ValueError(existing.stderr.strip() or f"Could not check for existing release {tag}")
+
+
+def create_draft(tag: str, title: str, archives: list[Path]) -> None:
+    _ = subprocess.run(
+        [
+            "gh", "release", "create", tag, "--verify-tag", "--draft",
+            "--title", title, "--notes-from-tag", *map(str, archives),
+        ],
+        cwd=ROOT,
+        check=True,
+    )
+
+
+def create_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     _ = commands.add_parser("check", help="validate mod versions, PEAK targets, READMEs, and Thunderstore metadata")
+    release_tag = commands.add_parser("release-tag", help="validate one mod and print its release tag")
+    _ = release_tag.add_argument("mod", help="mod folder name, e.g. catch-players")
     pack = commands.add_parser("package", help="build and zip one mod")
-    _ = pack.add_argument("mod", help="mod folder name, e.g. catch-players")
+    release = commands.add_parser("release", help="build both ZIPs and attach them to a new GitHub draft")
+    _ = release.add_argument("--title", help="override the default release title")
     variants = pack.add_mutually_exclusive_group()
     _ = variants.add_argument("--thunderstore", action="store_true", help="build only the Thunderstore ZIP")
     _ = variants.add_argument("--both", action="store_true", help="build both ZIPs with the same plugin DLL")
-    _ = pack.add_argument(
-        "--peak-dir",
-        type=Path,
-        default=Path(os.environ["PEAK_DIR"]) if os.environ.get("PEAK_DIR") else None,
-        help="path to a Steam PEAK install",
-    )
-    _ = pack.add_argument(
-        "--bepinex-core-dir",
-        type=Path,
-        default=Path(os.environ["BEPINEX_CORE_DIR"]) if os.environ.get("BEPINEX_CORE_DIR") else None,
-    )
-    _ = pack.add_argument("--output-dir", type=Path, default=ROOT / "artifacts")
-    args = parser.parse_args(namespace=ParsedArgs())
+    for command in (pack, release):
+        _ = command.add_argument("mod", help="mod folder name, e.g. catch-players")
+        _ = command.add_argument(
+            "--peak-dir",
+            type=Path,
+            default=Path(os.environ["PEAK_DIR"]) if os.environ.get("PEAK_DIR") else None,
+            help="path to a Steam PEAK install",
+        )
+        _ = command.add_argument(
+            "--bepinex-core-dir",
+            type=Path,
+            default=Path(os.environ["BEPINEX_CORE_DIR"]) if os.environ.get("BEPINEX_CORE_DIR") else None,
+        )
+        _ = command.add_argument("--output-dir", type=Path, default=ROOT / "artifacts")
+    return parser
 
+
+def check_mods(mods: dict[str, Path]) -> None:
+    for slug, project in mods.items():
+        version = validate(slug, project)
+        peak_version, steam_build = peak_target(ROOT / slug)
+        package_dir = ROOT / slug / "thunderstore"
+        if package_dir.is_dir():
+            _ = thunderstore_files(package_dir, version)
+        print(f"{slug}: v{version} — PEAK {peak_version} (Steam build {steam_build})")
+
+
+def run_mod_command(args: ParsedArgs, mods: dict[str, Path]) -> None:
+    if args.mod not in mods:
+        raise ValueError(f"Unknown mod '{args.mod}'. Available: {', '.join(mods)}")
+    project = mods[args.mod]
+    version = validate(args.mod, project)
+    tag = f"{args.mod}-v{version}"
+    if args.command == "release-tag":
+        mod_dir = ROOT / args.mod
+        _ = peak_target(mod_dir)
+        _ = thunderstore_files(mod_dir / "thunderstore", version)
+        print(tag)
+        return
+
+    is_release = args.command == "release"
+    if is_release:
+        prepare_release(tag)
+    archives = package(
+        args.mod,
+        project,
+        version,
+        PackageArgs(
+            thunderstore=args.thunderstore,
+            both=args.both or is_release,
+            peak_dir=args.peak_dir,
+            bepinex_core_dir=args.bepinex_core_dir,
+            output_dir=args.output_dir,
+        ),
+    )
+    if is_release:
+        title = args.title or f"{args.mod.replace('-', ' ').title()} v{version}"
+        create_draft(tag, title, archives)
+
+
+def dispatch(args: ParsedArgs) -> None:
+    mods = find_mods()
+    if args.command == "check":
+        check_mods(mods)
+    else:
+        run_mod_command(args, mods)
+
+
+def main() -> None:
+    parser = create_parser()
+    args = parser.parse_args(namespace=ParsedArgs())
     try:
-        mods = find_mods()
-        if args.command == "check":
-            for slug, project in mods.items():
-                version = validate(slug, project)
-                peak_version, steam_build = peak_target(ROOT / slug)
-                package_dir = ROOT / slug / "thunderstore"
-                if package_dir.is_dir():
-                    _ = thunderstore_files(package_dir, version)
-                print(f"{slug}: v{version} — PEAK {peak_version} (Steam build {steam_build})")
-        else:
-            if args.mod not in mods:
-                raise ValueError(f"Unknown mod '{args.mod}'. Available: {', '.join(mods)}")
-            project = mods[args.mod]
-            package(
-                args.mod,
-                project,
-                validate(args.mod, project),
-                PackageArgs(
-                    thunderstore=args.thunderstore,
-                    both=args.both,
-                    peak_dir=args.peak_dir,
-                    bepinex_core_dir=args.bepinex_core_dir,
-                    output_dir=args.output_dir,
-                ),
-            )
+        dispatch(args)
     except (OSError, ValueError, ET.ParseError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"error: {error}\n")
 
