@@ -1,0 +1,5 @@
+**/bin/
+**/obj/
+artifacts/
+.references/
+/CatchPlayers.local.props

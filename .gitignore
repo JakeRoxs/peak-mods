@@ -1,0 +1,8 @@
+**/bin/
+**/obj/
+**/.references/
+**/*.local.props
+**/__pycache__/
+/artifacts/
+*.dll
+*.pdb

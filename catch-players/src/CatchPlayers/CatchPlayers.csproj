@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <Version>1.1.4</Version>
+  </PropertyGroup>
+  <Import Project="../../CatchPlayers.local.props" Condition="Exists('../../CatchPlayers.local.props')" />
+  <PropertyGroup>
+    <PeakDir Condition="'$(PeakDir)' == '' and Exists('$(HOME)/.local/share/Steam/steamapps/common/PEAK/PEAK_Data/Managed/Assembly-CSharp.dll')">$(HOME)/.local/share/Steam/steamapps/common/PEAK</PeakDir>
+    <PeakDir Condition="'$(PeakDir)' == '' and Exists('$(MSBuildProgramFiles32)/Steam/steamapps/common/PEAK/PEAK_Data/Managed/Assembly-CSharp.dll')">$(MSBuildProgramFiles32)/Steam/steamapps/common/PEAK</PeakDir>
+    <GameManagedDir Condition="'$(GameManagedDir)' == '' and '$(PeakDir)' != ''">$(PeakDir)/PEAK_Data/Managed</GameManagedDir>
+    <BepInExCoreDir Condition="'$(BepInExCoreDir)' == '' and '$(PeakDir)' != '' and Exists('$(PeakDir)/BepInEx/core/BepInEx.dll') and Exists('$(PeakDir)/BepInEx/core/0Harmony.dll')">$(PeakDir)/BepInEx/core</BepInExCoreDir>
+    <BepInExCoreDir Condition="'$(BepInExCoreDir)' == ''">$(MSBuildProjectDirectory)/../../.references/bepinex</BepInExCoreDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Assembly-CSharp" HintPath="$(GameManagedDir)/Assembly-CSharp.dll" Private="false" />
+    <Reference Include="UnityEngine" HintPath="$(GameManagedDir)/UnityEngine.dll" Private="false" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(GameManagedDir)/UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="UnityEngine.PhysicsModule" HintPath="$(GameManagedDir)/UnityEngine.PhysicsModule.dll" Private="false" />
+    <Reference Include="PhotonUnityNetworking" HintPath="$(GameManagedDir)/PhotonUnityNetworking.dll" Private="false" />
+    <Reference Include="PhotonRealtime" HintPath="$(GameManagedDir)/PhotonRealtime.dll" Private="false" />
+    <Reference Include="BepInEx" HintPath="$(BepInExCoreDir)/BepInEx.dll" Private="false" />
+    <Reference Include="0Harmony" HintPath="$(BepInExCoreDir)/0Harmony.dll" Private="false" />
+  </ItemGroup>
+  <Target Name="CheckReferences" BeforeTargets="ResolveAssemblyReferences" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Error Condition="!Exists('$(GameManagedDir)/Assembly-CSharp.dll')"
+           Text="Set PeakDir to your PEAK installation or GameManagedDir to its PEAK_Data/Managed directory." />
+    <Error Condition="!Exists('$(BepInExCoreDir)/BepInEx.dll') or !Exists('$(BepInExCoreDir)/0Harmony.dll')"
+           Text="Put BepInEx.dll and 0Harmony.dll from the PEAK BepInEx pack in .references/bepinex, or set BepInExCoreDir to the pack's BepInEx/core directory." />
+  </Target>
+</Project>
