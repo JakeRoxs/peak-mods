@@ -24,31 +24,35 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Validate mod and determine release tag
+      - name: Validate mod and prepare release metadata
         id: metadata
         shell: bash
         env:
           MOD: ${{ inputs.mod }}
         run: |
-          tag="$(python3 scripts/mods.py release-tag -- "$MOD")"
-          printf 'tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
+          metadata="$(mktemp "$RUNNER_TEMP/peak-release.XXXXXX")"
+          python3 scripts/mods.py release-info -- "$MOD" > "$metadata"
+          printf 'path=%s\n' "$metadata" >> "$GITHUB_OUTPUT"
       - name: Push the release tag
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           MOD: ${{ inputs.mod }}
-          TAG: ${{ steps.metadata.outputs.tag }}
+          METADATA: ${{ steps.metadata.outputs.path }}
         run: |
           git_with_auth() {
             git -c credential.helper= -c "credential.helper=!gh auth git-credential" "$@"
           }
 
-          ref="refs/tags/$TAG"
+          tag="$(jq -er '.tag' "$METADATA")"
+          title="$(jq -er '.title' "$METADATA")"
+          notes="$(jq -er '.notes' "$METADATA")"
+          ref="refs/tags/$tag"
           refs="$(git_with_auth ls-remote origin "$ref" "${ref}^{}")"
           if [[ -z "$refs" ]]; then
             git -c user.name='github-actions[bot]' \
               -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-              tag -a "$TAG" "$GITHUB_SHA" -m "Release $TAG"
+              tag -a "$tag" "$GITHUB_SHA" -m "$title" -m "$notes"
             git_with_auth push origin "$ref"
           else
             object=""
@@ -63,16 +67,20 @@ jobs:
             existing="${peeled:-$object}"
             if [[ "$existing" != "$GITHUB_SHA" ]]; then
               printf 'Tag %s already points to %s, not %s. Bump the mod version before retrying.\n' \
-                "$TAG" "$existing" "$GITHUB_SHA" >&2
+                "$tag" "$existing" "$GITHUB_SHA" >&2
               exit 1
             fi
           fi
 
           {
-            printf 'Prepared tag %s at commit %s. From a clean local checkout:\n\n' "$TAG" "$GITHUB_SHA"
+            printf '## %s\n\n' "$title"
+            if [[ -n "$notes" ]]; then
+              printf '%s\n\n' "$notes"
+            fi
+            printf 'Prepared tag %s at commit %s. From a clean local checkout:\n\n' "$tag" "$GITHUB_SHA"
             printf '```sh\n'
-            printf 'git fetch origin tag %s\n' "$TAG"
-            printf 'git switch --detach refs/tags/%s\n' "$TAG"
+            printf 'git fetch origin tag %s\n' "$tag"
+            printf 'git switch --detach refs/tags/%s\n' "$tag"
             printf 'python3 scripts/mods.py release %s\n' "$MOD"
             printf '```\n'
           } >> "$GITHUB_STEP_SUMMARY"

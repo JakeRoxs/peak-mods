@@ -41,7 +41,7 @@ In VS Code, use **Tasks: Run Task → PEAK Mods: Build both ZIPs**. Choose a mod
 
 Each mod uses a tag of the form `<mod-slug>-vX.Y.Z`. Check the mod's redistribution rights before publishing its source or binaries. Catch Players credits the original author, but no upstream redistribution permission is recorded here.
 
-1. Push or merge the release commit to `main`, then open **Actions → Prepare release → Run workflow** and enter the mod folder, e.g. `catch-players`. The workflow validates the mod and tags the exact commit selected by the run. It reuses a matching tag and refuses to move a tag that already points elsewhere.
+1. Add the new version's notes under a `## 1.1.6`-style heading in the mod's `thunderstore/CHANGELOG.md`. Push or merge the release commit to `main`, then open **Actions → Prepare release → Run workflow** and enter the mod folder, e.g. `catch-players`. The workflow previews the title and notes and tags the exact commit selected by the run. It reuses a matching tag and refuses to move a tag that already points elsewhere.
 2. On the machine with PEAK installed, sign in to the [GitHub CLI](https://cli.github.com/) and copy the commands from the workflow summary. For example, for version `1.1.6`:
 
 ```sh
@@ -50,7 +50,7 @@ git switch --detach refs/tags/catch-players-v1.1.6
 python3 scripts/mods.py release catch-players
 ```
 
-The local command requires a clean checkout matching the pushed tag. It builds both ZIPs and attaches them to a **new draft**, using the tag message as the initial release notes. It won't change an existing release. Smoke-test the packaged DLL and review the compatibility and upgrade notes before publishing. Neither the workflow nor the script publishes the draft or uploads to Thunderstore.
+The local command requires a clean checkout matching the pushed tag. It builds both ZIPs and attaches them to a **new draft** titled from the plugin display name and version, e.g. **Catch Players v1.1.6**. The description uses only that version's changelog section. If the mod has no changelog, the description is left blank; if it has a changelog but no matching nonempty section, preparation stops. The script won't change an existing release. Smoke-test the packaged DLL and review the notes before publishing. Neither the workflow nor the script publishes the draft or uploads to Thunderstore.
 
 After checking out the matching tag, you can also use **Tasks: Run Task → PEAK Mods: Create GitHub release draft** and select the mod in the terminal.
 

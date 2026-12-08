@@ -16,14 +16,15 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 README_NAME = "README.md"
+MOD_HELP = "mod folder name, e.g. catch-players"
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 VERSION = re.compile(r"(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}")
 PEAK_VERSION = re.compile(r"\d+(?:\.[A-Za-z0-9]+){1,3}")
 PACKAGE_NAME = re.compile(r"\w{1,128}", re.ASCII)
 BUILD_ID = re.compile(r"[1-9]\d*")
 DEPENDENCY = re.compile(rf"{PACKAGE_NAME.pattern}-{PACKAGE_NAME.pattern}-{VERSION.pattern}")
-PLUGIN_VERSION = re.compile(
-    r'^\s*\[BepInPlugin\(\s*(?:\w+|"[^"]+")\s*,\s*"[^"]+"\s*,\s*"([^"]+)"\s*\)\]',
+PLUGIN_METADATA = re.compile(
+    r'^\s*\[BepInPlugin\(\s*(?:\w+|"[^"]+")\s*,\s*"([^"\r\n]+)"\s*,\s*"([^"]+)"\s*\)\]',
     re.MULTILINE,
 )
 
@@ -61,21 +62,21 @@ def find_mods() -> dict[str, Path]:
     return mods
 
 
-def validate(slug: str, project: Path) -> str:
+def validate(slug: str, project: Path) -> tuple[str, str]:
     versions = ET.parse(project).findall("./PropertyGroup/Version")
     version = (versions[0].text or "").strip() if len(versions) == 1 else ""
     if not VERSION.fullmatch(version):
         raise ValueError(f"{slug}: set one <Version> to a numeric X.Y.Z in {project.name}")
 
-    plugin_versions = PLUGIN_VERSION.findall(project.with_name("Plugin.cs").read_text(encoding="utf-8"))
-    if plugin_versions != [version]:
+    plugins = list(PLUGIN_METADATA.finditer(project.with_name("Plugin.cs").read_text(encoding="utf-8")))
+    if len(plugins) != 1 or plugins[0].group(2) != version or not (name := plugins[0].group(1).strip()):
         raise ValueError(f"{slug}: Plugin.cs must declare one BepInPlugin with version \"{version}\"")
 
     readme = ROOT / slug / README_NAME
     if not readme.is_file():
         raise ValueError(f"{slug}: README.md is required")
     _ = readme.read_text(encoding="utf-8")
-    return version
+    return name, version
 
 
 def peak_target(mod_dir: Path) -> tuple[str, str]:
@@ -226,13 +227,39 @@ def prepare_release(tag: str) -> None:
         raise ValueError(existing.stderr.strip() or f"Could not check for existing release {tag}")
 
 
-def create_draft(tag: str, title: str, archives: list[Path]) -> None:
+def release_notes(changelog: Path, version: str) -> str:
+    if not changelog.exists():
+        return ""
+    versions = {version, f"v{version}", f"[{version}]", f"[v{version}]"}
+    lines: list[str] = []
+    found = 0
+    in_section = False
+    for line in changelog.read_text(encoding="utf-8").splitlines(keepends=True):
+        if line.startswith(("## ", "##\t")) and (heading := line[3:].split(maxsplit=2)):
+            in_section = heading[0] in versions and (
+                len(heading) == 1 or (len(heading) == 3 and heading[1] in {"-", "–", "—"})
+            )
+            if in_section:
+                found += 1
+        elif in_section:
+            lines.append(line)
+    if found != 1:
+        raise ValueError(f"{changelog}: expected one '## {version}' section")
+    notes = "".join(lines).strip("\n")
+    if not notes.strip():
+        raise ValueError(f"{changelog}: the '## {version}' section is empty")
+    return notes
+
+
+def create_draft(tag: str, title: str, notes: str, archives: list[Path]) -> None:
     _ = subprocess.run(
         [
             "gh", "release", "create", tag, "--verify-tag", "--draft",
-            "--title", title, "--notes-from-tag", *map(str, archives),
+            "--title", title, "--notes-file", "-", *map(str, archives),
         ],
         cwd=ROOT,
+        input=notes,
+        text=True,
         check=True,
     )
 
@@ -242,7 +269,9 @@ def create_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     _ = commands.add_parser("check", help="validate mod versions, PEAK targets, READMEs, and Thunderstore metadata")
     release_tag = commands.add_parser("release-tag", help="validate one mod and print its release tag")
-    _ = release_tag.add_argument("mod", help="mod folder name, e.g. catch-players")
+    _ = release_tag.add_argument("mod", help=MOD_HELP)
+    release_info = commands.add_parser("release-info", help="validate one mod and print its release metadata as JSON")
+    _ = release_info.add_argument("mod", help=MOD_HELP)
     pack = commands.add_parser("package", help="build and zip one mod")
     release = commands.add_parser("release", help="build both ZIPs and attach them to a new GitHub draft")
     _ = release.add_argument("--title", help="override the default release title")
@@ -251,7 +280,7 @@ def create_parser() -> argparse.ArgumentParser:
     _ = variants.add_argument("--both", action="store_true", help="build both ZIPs with the same plugin DLL")
     for command in (pack, release):
         selection = command.add_mutually_exclusive_group(required=True)
-        _ = selection.add_argument("mod", nargs="?", default="", help="mod folder name, e.g. catch-players")
+        _ = selection.add_argument("mod", nargs="?", default="", help=MOD_HELP)
         _ = selection.add_argument("--select", action="store_true", help="choose a mod from a terminal menu")
         _ = command.add_argument(
             "--peak-dir",
@@ -270,7 +299,7 @@ def create_parser() -> argparse.ArgumentParser:
 
 def check_mods(mods: dict[str, Path]) -> None:
     for slug, project in mods.items():
-        version = validate(slug, project)
+        _, version = validate(slug, project)
         peak_version, steam_build = peak_target(ROOT / slug)
         package_dir = ROOT / slug / "thunderstore"
         if package_dir.is_dir():
@@ -299,13 +328,17 @@ def run_mod_command(args: ParsedArgs, mods: dict[str, Path]) -> None:
     if args.mod not in mods:
         raise ValueError(f"Unknown mod '{args.mod}'. Available: {', '.join(mods)}")
     project = mods[args.mod]
-    version = validate(args.mod, project)
+    name, version = validate(args.mod, project)
     tag = f"{args.mod}-v{version}"
-    if args.command == "release-tag":
-        mod_dir = ROOT / args.mod
+    title = args.title or f"{name} v{version}"
+    mod_dir = ROOT / args.mod
+    notes = ""
+    if args.command in {"release-info", "release"}:
+        notes = release_notes(mod_dir / "thunderstore" / "CHANGELOG.md", version)
+    if args.command in {"release-tag", "release-info"}:
         _ = peak_target(mod_dir)
         _ = thunderstore_files(mod_dir / "thunderstore", version)
-        print(tag)
+        print(tag if args.command == "release-tag" else json.dumps({"tag": tag, "title": title, "notes": notes}))
         return
 
     is_release = args.command == "release"
@@ -324,8 +357,7 @@ def run_mod_command(args: ParsedArgs, mods: dict[str, Path]) -> None:
         ),
     )
     if is_release:
-        title = args.title or f"{args.mod.replace('-', ' ').title()} v{version}"
-        create_draft(tag, title, archives)
+        create_draft(tag, title, notes, archives)
 
 
 def dispatch(args: ParsedArgs) -> None:
