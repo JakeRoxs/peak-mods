@@ -51,7 +51,16 @@ jobs:
               tag -a "$TAG" "$GITHUB_SHA" -m "Release $TAG"
             git_with_auth push origin "$ref"
           else
-            existing="$(awk -v ref="$ref" "\$2 == ref { object = \$1 } \$2 == ref \"^{}\" { commit = \$1 } END { print (commit ? commit : object) }" <<< "$refs")"
+            object=""
+            peeled=""
+            while read -r sha name; do
+              if [[ "$name" == "$ref" ]]; then
+                object="$sha"
+              elif [[ "$name" == "${ref}^{}" ]]; then
+                peeled="$sha"
+              fi
+            done <<< "$refs"
+            existing="${peeled:-$object}"
             if [[ "$existing" != "$GITHUB_SHA" ]]; then
               printf 'Tag %s already points to %s, not %s. Bump the mod version before retrying.\n' \
                 "$TAG" "$existing" "$GITHUB_SHA" >&2
@@ -60,7 +69,7 @@ jobs:
           fi
 
           {
-            printf 'Prepared `%s` at `%s`. From a clean local checkout:\n\n' "$TAG" "$GITHUB_SHA"
+            printf 'Prepared tag %s at commit %s. From a clean local checkout:\n\n' "$TAG" "$GITHUB_SHA"
             printf '```sh\n'
             printf 'git fetch origin tag %s\n' "$TAG"
             printf 'git switch --detach refs/tags/%s\n' "$TAG"
