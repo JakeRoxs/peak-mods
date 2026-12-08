@@ -1,3 +1,8 @@
+## 1.1.5
+
+- Added configurable catch distance and angle.
+- Added the GitHub repository link to the package description.
+
 ## 1.1.4
 
 - Updated Catch Players for PEAK 3.1.0 (Steam build 26542162).

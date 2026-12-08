@@ -3,7 +3,7 @@
     <TargetFramework>netstandard2.1</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
-    <Version>1.1.4</Version>
+    <Version>1.1.5</Version>
   </PropertyGroup>
   <Import Project="../../CatchPlayers.local.props" Condition="Exists('../../CatchPlayers.local.props')" />
   <PropertyGroup>

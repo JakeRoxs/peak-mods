@@ -9,31 +9,25 @@ using UnityEngine;
 namespace CatchPlayers;
 
 /// <summary>Adds falling-player catches to PEAK's existing reach action.</summary>
-[BepInPlugin(PluginId, "Catch Players", "1.1.4")]
+[BepInPlugin(PluginId, "Catch Players", "1.1.5")]
 public sealed class Plugin : BaseUnityPlugin
 {
     private const string PluginId = "tony4twentys.Catch_Players";
     private const string StopReachingRpc = "RPCA_StopReaching";
-    private const float CatchDistance = 4f;
-    private const float CatchAngle = 60f;
-
     private static ConfigEntry<float> pullStrength = null!;
+    private static ConfigEntry<float> catchDistance = null!;
+    private static ConfigEntry<float> catchAngle = null!;
     private static Action<Character, Vector3, float> dragTowards = null!;
     private static Action<Character> limitFalling = null!;
     private Harmony? harmony;
 
     private void Awake()
     {
-        pullStrength = Config.Bind("General", "PullStrength", 100f,
-            "How strong the pull should be when grabbing a player.");
+        InitializeConfiguration(Config);
 
         try
         {
-            // Resolve once, including non-public methods, rather than calling game internals
-            // directly or reflecting on every reach.
-            dragTowards = Bind<Action<Character, Vector3, float>>(
-                RequireMethod(typeof(Character), "DragTowards", typeof(Vector3), typeof(float)));
-            limitFalling = Bind<Action<Character>>(RequireMethod(typeof(Character), "LimitFalling"));
+            InitializeBindings();
 
             var reach = RequireMethod(typeof(CharacterGrabbing), "Reach");
             harmony = new Harmony(PluginId);
@@ -62,6 +56,27 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void OnDestroy() => RemovePatches();
 
+    private static void InitializeConfiguration(ConfigFile config)
+    {
+        pullStrength = config.Bind("General", "PullStrength", 100f,
+            "How strong the pull should be when grabbing a player.");
+        catchDistance = config.Bind("General", "CatchDistance", 4f,
+            new ConfigDescription("Maximum distance in metres to catch a falling player.",
+                new AcceptableValueRange<float>(0f, 100f)));
+        catchAngle = config.Bind("General", "CatchAngle", 60f,
+            new ConfigDescription("Maximum angle in degrees from where you are looking.",
+                new AcceptableValueRange<float>(0f, 180f)));
+    }
+
+    private static void InitializeBindings()
+    {
+        // Resolve once, including non-public methods, rather than calling game internals
+        // directly or reflecting on every reach.
+        dragTowards = Bind<Action<Character, Vector3, float>>(
+            RequireMethod(typeof(Character), "DragTowards", typeof(Vector3), typeof(float)));
+        limitFalling = Bind<Action<Character>>(RequireMethod(typeof(Character), "LimitFalling"));
+    }
+
     private void RemovePatches()
     {
         harmony?.UnpatchSelf();
@@ -80,52 +95,73 @@ public sealed class Plugin : BaseUnityPlugin
         // Resolve the component without a direct reference to CharacterGrabbing.character,
         // which is not part of the public mod API.
         var helper = __instance.GetComponent<Character>();
-        if (!helper || !helper.data || helper.data.isScoutmaster || helper.data.dead || !helper.data.isReaching)
+        if (!CanReachCatch(helper))
             return;
 
         var strength = pullStrength.Value;
         if (strength <= 0f || float.IsNaN(strength) || float.IsInfinity(strength))
             return;
 
+        ApplyReachCatch(helper, strength);
+    }
+
+    private static bool CanReachCatch(Character helper) =>
+        helper && helper.data && !helper.data.isScoutmaster && !helper.data.dead && helper.data.isReaching;
+
+    private static void ApplyReachCatch(Character helper, float strength)
+    {
         var helperCenter = helper.Center;
         foreach (var target in Character.AllCharacters)
         {
-            if (!target || target == helper || !target.data)
+            if (!CanCatchTarget(target, helper, helperCenter, out var distance))
                 continue;
 
-            var data = target.data;
-            if (data.isScoutmaster || data.dead)
+            if (!IsFalling(target.data))
                 continue;
 
-            var offset = target.Center - helperCenter;
-            var distance = offset.magnitude;
-            if (distance > CatchDistance || Vector3.Angle(helper.data.lookDirection, offset) > CatchAngle)
-                continue;
-
-            var falling = !data.isGrounded && !data.isClimbing && !data.isRopeClimbing &&
-                          !data.isVineClimbing && data.avarageVelocity.y < 0f;
-            // PEAK already pulls climbers and players caught in traps. Supplement its assist
-            // only for falling players that vanilla Reach would not have pulled.
-            if (!falling || target.refs is null || !target.refs.afflictions ||
+            // PEAK already pulls players caught in traps. Supplement its assist only
+            // for falling players that vanilla Reach would not have pulled.
+            if (target.refs is null || !target.refs.afflictions ||
                 CharacterGrabbing.TargetCanBeHelped(target, helper))
                 continue;
 
-            if (distance < helper.data.grabFriendDistance)
-            {
-                helper.data.grabFriendDistance = distance;
-                helper.data.sinceGrabFriend = 0f;
-            }
-
-            // Reach runs for remote helpers too. Only the recipient's client applies physics.
-            var view = target.refs?.view;
-            if (!view || !view.IsMine)
-                continue;
-
-            dragTowards(target, helperCenter, strength);
-            limitFalling(target);
-            if (GUIManager.instance)
-                GUIManager.instance.Grasp();
+            CatchTarget(target, helper, helperCenter, distance, strength);
         }
+    }
+
+    private static bool CanCatchTarget(Character target, Character helper, Vector3 helperCenter, out float distance)
+    {
+        distance = 0f;
+        if (!target || target == helper || !target.data || target.data.isScoutmaster || target.data.dead)
+            return false;
+
+        var offset = target.Center - helperCenter;
+        distance = offset.magnitude;
+        return distance <= catchDistance.Value &&
+               Vector3.Angle(helper.data.lookDirection, offset) <= catchAngle.Value;
+    }
+
+    private static bool IsFalling(CharacterData data) =>
+        !data.isGrounded && !data.isClimbing && !data.isRopeClimbing &&
+        !data.isVineClimbing && data.avarageVelocity.y < 0f;
+
+    private static void CatchTarget(Character target, Character helper, Vector3 helperCenter, float distance, float strength)
+    {
+        if (distance < helper.data.grabFriendDistance)
+        {
+            helper.data.grabFriendDistance = distance;
+            helper.data.sinceGrabFriend = 0f;
+        }
+
+        // Reach runs for remote helpers too. Only the recipient's client applies physics.
+        var view = target.refs?.view;
+        if (!view || !view.IsMine)
+            return;
+
+        dragTowards(target, helperCenter, strength);
+        limitFalling(target);
+        if (GUIManager.instance)
+            GUIManager.instance.Grasp();
     }
 
     private static void AfterCharacterUpdate(Character __instance)

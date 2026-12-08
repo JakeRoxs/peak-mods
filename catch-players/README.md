@@ -6,7 +6,7 @@ This is an unofficial update of the original Catch Players mod by tony4twenty.
 
 ## How it works
 
-Look toward a falling teammate and use **Reach**. The mod pulls them toward you if they’re within 4 metres and within 60° of where you’re looking. It doesn’t catch Scoutmasters or interfere with PEAK’s normal climbing and stuck-player assists.
+Look toward a falling teammate and use **Reach**. The mod pulls them toward you if they’re within the configured distance and angle. It doesn’t catch Scoutmasters or interfere with PEAK’s normal climbing and stuck-player assists.
 
 The falling player’s client applies the pull. Install the mod on everyone who wants to be catchable.
 
@@ -28,6 +28,8 @@ Edit `BepInEx/config/tony4twentys.Catch_Players.cfg` after launching the game on
 | Setting | Default | Effect |
 | --- | ---: | --- |
 | `[General] PullStrength` | `100` | Strength of the catch pull. Set to `0` to disable the added pull. |
+| `[General] CatchDistance` | `4` | Maximum catch distance in metres (0–100). |
+| `[General] CatchAngle` | `60` | Maximum angle in degrees from where you’re looking (0–180). |
 
 ## Build from source
 
