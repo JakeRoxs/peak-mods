@@ -1,31 +1,85 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#1d3455"/>
-      <stop offset="1" stop-color="#0e1c31"/>
+    <clipPath id="tile">
+      <rect x="8" y="8" width="240" height="240" rx="52"/>
+    </clipPath>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop offset="0" stop-color="#5838a9"/>
+      <stop offset="0.53" stop-color="#a97fe0"/>
+      <stop offset="1" stop-color="#ffc5a1"/>
     </linearGradient>
-    <!-- Hand pointing "up" in local coords; origin at palm center.
-         Fingers spread, thumb angled out. No fills: inherits from <use>. -->
-    <g id="hand">
-      <!-- fingers -->
-      <rect x="-34" y="-52" width="14" height="46" rx="7"/>
-      <rect x="-16" y="-56" width="14" height="50" rx="7"/>
-      <rect x="2"   y="-58" width="14" height="52" rx="7"/>
-      <rect x="20"  y="-56" width="14" height="50" rx="7"/>
-      <!-- thumb -->
-      <rect x="-45" y="-30" width="16" height="44" rx="8"
-            transform="rotate(-28 -37 12)"/>
-      <!-- palm -->
-      <rect x="-35" y="-12" width="70" height="62" rx="20"/>
-    </g>
+    <linearGradient id="summit" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbc2a4"/>
+      <stop offset="1" stop-color="#bb769d"/>
+    </linearGradient>
+    <linearGradient id="teal" x1="0.8" y1="0" x2="0.2" y2="1">
+      <stop offset="0" stop-color="#a1fff2"/>
+      <stop offset="0.59" stop-color="#43d9d0"/>
+      <stop offset="1" stop-color="#1498a6"/>
+    </linearGradient>
+    <linearGradient id="plum" x1="0.1" y1="0.75" x2="0.92" y2="0.1">
+      <stop offset="0" stop-color="#ad70da"/>
+      <stop offset="0.53" stop-color="#8149aa"/>
+      <stop offset="1" stop-color="#502974"/>
+    </linearGradient>
+    <radialGradient id="sunlight">
+      <stop offset="0" stop-color="#ffe5bd" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#ffd3ba" stop-opacity="0"/>
+    </radialGradient>
   </defs>
 
-  <!-- background tile -->
-  <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#bg)"/>
+  <g clip-path="url(#tile)">
+    <rect x="8" y="8" width="240" height="240" fill="url(#sky)"/>
+    <path d="M 8 168 L 50 139 77 164 100 154 151 214 H 8 Z" fill="#bc8dc6"/>
+    <path d="M 85 248 L 151 156 159 160 190 107 210 140 218 139 248 191 V 248 Z"
+          fill="url(#summit)"/>
+    <path d="M 190 107 L 210 140 218 139 248 191 V 248 H 160 L 181 193 169 195 199 151 181 161 Z"
+          fill="#9c629d"/>
+    <path d="M 8 215 L 53 190 93 215 120 202 159 221 199 201 248 217 V 248 H 8 Z"
+          fill="#6e487d"/>
+    <circle cx="119" cy="124" r="66" fill="url(#sunlight)"/>
 
-  <!-- falling teammate's hand, reaching up-right -->
-  <use href="#hand" fill="#ff9f1c" transform="translate(88 178) rotate(28)"/>
-  <!-- rescuer's hand, reaching down-left -->
-  <use href="#hand" fill="#48cae4" transform="translate(170 78) rotate(208)"/>
+    <!-- Both forearms continue beyond the frame; the rounded fingers almost meet. -->
+    <path d="M -20 232
+      C 15 211 52 187 72 165
+      C 77 158 79 149 85 142
+      C 90 137 94 134 96 128
+      C 98 122 103 124 104 129
+      C 105 136 101 141 97 145
+      C 104 141 113 134 119 131
+      C 125 128 130 132 128 137
+      C 126 142 114 147 108 152
+      C 116 149 127 142 134 143
+      C 141 143 142 150 136 154
+      L 112 166
+      C 119 164 127 158 133 159
+      C 140 160 137 168 131 172
+      C 118 180 99 185 85 196
+      C 63 215 43 241 25 271
+      H -20 Z"
+      fill="url(#teal)" stroke="#145265" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M 230 -18
+      C 211 16 188 40 171 56
+      C 164 62 157 64 148 66
+      C 139 68 131 71 124 72
+      C 117 73 117 80 123 82
+      C 130 85 139 81 146 80
+      C 149 79 152 79 154 79
+      C 144 87 131 95 121 103
+      C 115 108 114 114 119 115
+      C 124 116 135 107 145 101
+      C 141 106 134 112 131 117
+      C 127 123 132 126 138 123
+      C 144 120 151 114 157 109
+      C 154 114 148 119 147 123
+      C 146 129 152 130 158 126
+      C 170 118 179 106 188 93
+      C 195 84 196 77 199 70
+      C 214 56 243 34 274 17
+      V -18 Z"
+      fill="url(#plum)" stroke="#3b2157" stroke-width="3.3" stroke-linejoin="round"/>
+    <path d="M 155 80 C 160 79 165 80 169 83"
+          fill="none" stroke="#653981" stroke-width="2.6" stroke-linecap="round"/>
+  </g>
 </svg>
