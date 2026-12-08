@@ -51,11 +51,7 @@ jobs:
               tag -a "$TAG" "$GITHUB_SHA" -m "Release $TAG"
             git_with_auth push origin "$ref"
           else
-            existing="$(awk -v ref="$ref" '
-              $2 == ref { object = $1 }
-              $2 == ref "^{}" { commit = $1 }
-              END { print (commit ? commit : object) }
-            ' <<< "$refs")"
+            existing="$(awk -v ref="$ref" "\$2 == ref { object = \$1 } \$2 == ref \"^{}\" { commit = \$1 } END { print (commit ? commit : object) }" <<< "$refs")"
             if [[ "$existing" != "$GITHUB_SHA" ]]; then
               printf 'Tag %s already points to %s, not %s. Bump the mod version before retrying.\n' \
                 "$TAG" "$existing" "$GITHUB_SHA" >&2
