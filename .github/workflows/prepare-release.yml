@@ -40,7 +40,7 @@ jobs:
           TAG: ${{ steps.metadata.outputs.tag }}
         run: |
           git_with_auth() {
-            git -c credential.helper= -c 'credential.helper=!gh auth git-credential' "$@"
+            git -c credential.helper= -c "credential.helper=!gh auth git-credential" "$@"
           }
 
           ref="refs/tags/$TAG"
