@@ -28,27 +28,31 @@ python3 scripts/mods.py package catch-players --both
 
 This checks the installed Steam build, compiles the mod once, and writes both packages to `artifacts/`:
 
-- `catch-players-v1.1.4-peak-3.1.0-steam-26542162-manual.zip`
-- `catch-players-v1.1.4-peak-3.1.0-steam-26542162-thunderstore.zip`
+- `catch-players-v1.1.6-peak-3.1.0-steam-26542162-manual.zip`
+- `catch-players-v1.1.6-peak-3.1.0-steam-26542162-thunderstore.zip`
 
 For a custom Steam library, pass `--peak-dir` or set `PEAK_DIR`. For a custom loader path, pass `--bepinex-core-dir` or set `BEPINEX_CORE_DIR`. If you keep multiple PEAK versions, `PEAK_INSTALLS_DIR` lets the script select `<steam_build>/steamapps/common/PEAK` under that directory.
 
 Local packaging doesn't publish anything. GitHub Actions can validate the repo and prepare a release tag, but it doesn't build packages. No self-hosted runner is needed.
+
+In VS Code, use **Tasks: Run Task → PEAK Mods: Build both ZIPs**. Choose a mod in the task terminal. The list comes from the repository, so new mods appear automatically.
 
 ## Prepare a GitHub Release
 
 Each mod uses a tag of the form `<mod-slug>-vX.Y.Z`. Check the mod's redistribution rights before publishing its source or binaries. Catch Players credits the original author, but no upstream redistribution permission is recorded here.
 
 1. Push or merge the release commit to `main`, then open **Actions → Prepare release → Run workflow** and enter the mod folder, e.g. `catch-players`. The workflow validates the mod and tags the exact commit selected by the run. It reuses a matching tag and refuses to move a tag that already points elsewhere.
-2. On the machine with PEAK installed, sign in to the [GitHub CLI](https://cli.github.com/) and copy the commands from the workflow summary. For example, for version `1.1.5`:
+2. On the machine with PEAK installed, sign in to the [GitHub CLI](https://cli.github.com/) and copy the commands from the workflow summary. For example, for version `1.1.6`:
 
 ```sh
-git fetch origin tag catch-players-v1.1.5
-git switch --detach refs/tags/catch-players-v1.1.5
+git fetch origin tag catch-players-v1.1.6
+git switch --detach refs/tags/catch-players-v1.1.6
 python3 scripts/mods.py release catch-players
 ```
 
 The local command requires a clean checkout matching the pushed tag. It builds both ZIPs and attaches them to a **new draft**, using the tag message as the initial release notes. It won't change an existing release. Smoke-test the packaged DLL and review the compatibility and upgrade notes before publishing. Neither the workflow nor the script publishes the draft or uploads to Thunderstore.
+
+After checking out the matching tag, you can also use **Tasks: Run Task → PEAK Mods: Create GitHub release draft** and select the mod in the terminal.
 
 ## Prepare a Thunderstore upload
 
@@ -57,7 +61,7 @@ python3 scripts/mods.py check
 python3 scripts/mods.py package catch-players --thunderstore
 ```
 
-Use `artifacts/catch-players-v1.1.4-peak-3.1.0-steam-26542162-thunderstore.zip`, not the manual-install ZIP. It contains `manifest.json`, `icon.png`, `README.md`, and `CHANGELOG.md` at the root and the DLL under `plugins/`. The manifest declares the PEAK BepInEx pack as a dependency; no game or loader DLLs are bundled.
+Use `artifacts/catch-players-v1.1.6-peak-3.1.0-steam-26542162-thunderstore.zip`, not the manual-install ZIP. It contains `manifest.json`, `icon.png`, `README.md`, and `CHANGELOG.md` at the root and the DLL under `plugins/`. The manifest declares the PEAK BepInEx pack as a dependency; no game or loader DLLs are bundled.
 
 1. Confirm redistribution rights and test the ZIP using **Import local mod** in a clean PEAK profile. Check that the plugin loads and test catching another player in a Steam lobby.
 2. Sign in to the [Thunderstore upload page](https://thunderstore.io/package/create/). Select your own **Team**, **PEAK** as the community, **Quality Of Life** as the category, and **No** for NSFW. Attach the Thunderstore ZIP and review before submitting.

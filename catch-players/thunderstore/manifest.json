@@ -1,6 +1,6 @@
 {
   "name": "Catch_Players_Updated",
-  "version_number": "1.1.5",
+  "version_number": "1.1.6",
   "website_url": "https://github.com/JakeRoxs/peak-mods/tree/main/catch-players",
   "description": "Reach out to catch a falling teammate. Configurable pull strength, distance, and angle. https://github.com/JakeRoxs/peak-mods",
   "dependencies": [

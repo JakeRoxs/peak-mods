@@ -9,7 +9,7 @@ using UnityEngine;
 namespace CatchPlayers;
 
 /// <summary>Adds falling-player catches to PEAK's existing reach action.</summary>
-[BepInPlugin(PluginId, "Catch Players", "1.1.5")]
+[BepInPlugin(PluginId, "Catch Players", "1.1.6")]
 public sealed class Plugin : BaseUnityPlugin
 {
     private const string PluginId = "tony4twentys.Catch_Players";

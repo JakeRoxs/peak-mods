@@ -40,6 +40,7 @@ class PackageArgs:
 class ParsedArgs(argparse.Namespace):
     command: str = ""
     mod: str = ""
+    select: bool = False
     thunderstore: bool = False
     both: bool = False
     peak_dir: Path | None = None
@@ -249,7 +250,9 @@ def create_parser() -> argparse.ArgumentParser:
     _ = variants.add_argument("--thunderstore", action="store_true", help="build only the Thunderstore ZIP")
     _ = variants.add_argument("--both", action="store_true", help="build both ZIPs with the same plugin DLL")
     for command in (pack, release):
-        _ = command.add_argument("mod", help="mod folder name, e.g. catch-players")
+        selection = command.add_mutually_exclusive_group(required=True)
+        _ = selection.add_argument("mod", nargs="?", default="", help="mod folder name, e.g. catch-players")
+        _ = selection.add_argument("--select", action="store_true", help="choose a mod from a terminal menu")
         _ = command.add_argument(
             "--peak-dir",
             type=Path,
@@ -273,6 +276,23 @@ def check_mods(mods: dict[str, Path]) -> None:
         if package_dir.is_dir():
             _ = thunderstore_files(package_dir, version)
         print(f"{slug}: v{version} — PEAK {peak_version} (Steam build {steam_build})")
+
+
+def select_mod(mods: dict[str, Path]) -> str | None:
+    choices = {str(number): slug for number, slug in enumerate(sorted(mods), start=1)}
+    for number, slug in choices.items():
+        print(f"  {number}. {slug}")
+    while True:
+        try:
+            answer = input("Select a mod by number (q to cancel): ").strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return None
+        if answer in choices:
+            return choices[answer]
+        if answer == "q":
+            return None
+        print("Enter a listed number or q to cancel.")
 
 
 def run_mod_command(args: ParsedArgs, mods: dict[str, Path]) -> None:
@@ -313,6 +333,12 @@ def dispatch(args: ParsedArgs) -> None:
     if args.command == "check":
         check_mods(mods)
     else:
+        if args.select:
+            slug = select_mod(mods)
+            if slug is None:
+                print("Cancelled.")
+                return
+            args.mod = slug
         run_mod_command(args, mods)
 
 

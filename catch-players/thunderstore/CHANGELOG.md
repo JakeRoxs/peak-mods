@@ -1,3 +1,7 @@
+## 1.1.6
+
+- Updated the Thunderstore icon. No gameplay changes.
+
 ## 1.1.5
 
 - Added configurable catch distance and angle.
