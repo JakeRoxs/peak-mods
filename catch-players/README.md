@@ -12,7 +12,7 @@ The falling player’s client applies the pull. Install the mod on everyone who 
 
 ## Installation
 
-**Target:** PEAK 3.1.0 on Steam ([build 26542162](https://steamdb.info/patchnotes/26542162/)).
+**Target:** PEAK 3.1.0–3.2.0 on Steam ([3.1.0, build 26542162](https://steamdb.info/patchnotes/26542162/); [3.2.0, build 27441198](https://steamdb.info/patchnotes/27441198/)).
 
 **Upgrading?** Disable or remove the original Catch Players package or DLL first. Both versions use the same plugin ID and config file; do not install both in one profile.
 
